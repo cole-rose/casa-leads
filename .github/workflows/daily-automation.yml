@@ -1,0 +1,79 @@
+name: Lead Automation
+
+on:
+  schedule:
+    # 13:00 UTC = 8am EST / 9am EDT
+    - cron: "0 13 * * *"
+    # 18:00 UTC = 1pm EST / 2pm EDT
+    - cron: "0 18 * * *"
+    # 00:00 UTC = 7pm EST / 8pm EDT
+    - cron: "0 0 * * *"
+  workflow_dispatch: {}
+
+jobs:
+  run-daily-automation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Materialize OAuth credential files
+        env:
+          GMAIL_CREDENTIALS_JSON: ${{ secrets.GMAIL_CREDENTIALS_JSON }}
+          GMAIL_TOKEN_JSON: ${{ secrets.GMAIL_TOKEN_JSON }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          creds = os.environ.get("GMAIL_CREDENTIALS_JSON", "").strip()
+          token = os.environ.get("GMAIL_TOKEN_JSON", "").strip()
+          if not creds:
+              raise SystemExit("Missing required secret: GMAIL_CREDENTIALS_JSON")
+          if not token:
+              raise SystemExit("Missing required secret: GMAIL_TOKEN_JSON")
+
+          Path("credentials").mkdir(parents=True, exist_ok=True)
+          Path("credentials/gmail_credentials.json").write_text(creds, encoding="utf-8")
+          Path("credentials/gmail_token.json").write_text(token, encoding="utf-8")
+          print("Wrote credentials/gmail_credentials.json and credentials/gmail_token.json")
+          PY
+
+      - name: Run automation
+        id: run_automation
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
+          OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+          PROPERTY_NEIGHBORHOOD: ${{ secrets.PROPERTY_NEIGHBORHOOD }}
+          PROPERTY_CITY: ${{ secrets.PROPERTY_CITY }}
+          PROPERTY_ZIP: ${{ secrets.PROPERTY_ZIP }}
+          RENT_LOWER_SUITE: ${{ secrets.RENT_LOWER_SUITE }}
+          APPLICATION_LINK: ${{ secrets.APPLICATION_LINK }}
+          LISTING_DETAILS: ${{ secrets.LISTING_DETAILS }}
+          OWNER_SMS_EMAIL: ${{ secrets.OWNER_SMS_EMAIL }}
+          LEAD_SOURCE: ${{ vars.LEAD_SOURCE || 'Avail' }}
+          REPLY_DELAY_SECONDS: "0"
+          GMAIL_CREDENTIALS_FILE: credentials/gmail_credentials.json
+          GMAIL_TOKEN_FILE: credentials/gmail_token.json
+          FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
+          FB_VERIFY_TOKEN: ${{ secrets.FB_VERIFY_TOKEN }}
+          FB_APP_SECRET: ${{ secrets.FB_APP_SECRET }}
+          DASHBOARD_TOKEN: ${{ secrets.DASHBOARD_TOKEN }}
+        run: |
+          mkdir -p logs/runs
+          ts="$(date +'%Y-%m-%d_%H-%M-%S')"
+          out="logs/runs/github_${ts}.log"
+          echo "output_log=$out" >> "$GITHUB_OUTPUT"
+          set -o pipefail
+          python main.py --days 1 2>&1 | tee "$out"

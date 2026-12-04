@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# hooks/pre-commit — LLM regression tests gate.
+#
+# Install once:
+#   cp hooks/pre-commit .git/hooks/pre-commit
+#   chmod +x .git/hooks/pre-commit
+#
+# The hook only fires when .py files are staged, so changes to docs,
+# shell scripts, or config won't trigger a slow API round-trip.
+
+set -euo pipefail
+
+STAGED_PY=$(git diff --cached --name-only --diff-filter=ACM | grep '\.py$' || true)
+
+if [ -z "$STAGED_PY" ]; then
+    exit 0
+fi
+
+echo "▸ Python files staged — running LLM regression tests (~25s)..."
+echo ""
+
+cd "$(git rev-parse --show-toplevel)"
+
+if ! python -m pytest tests/ -v --tb=short; then
+    echo ""
+    echo "✗ Tests failed. Commit blocked."
+    echo "  Fix the failures above or run with --no-verify to skip (not recommended)."
+    exit 1
+fi
+
+echo ""
+echo "✓ All tests passed."

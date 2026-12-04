@@ -1,0 +1,23 @@
+# Secrets
+.env
+claude_api.txt
+listing.txt
+.claude/
+credentials/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# macOS
+.DS_Store
+
+# Logs
+*.log
+
+# Dashboard frontend
+web/node_modules/
+web/dist/
